@@ -23,6 +23,7 @@ node tools/plaud-board/test/smoke.cjs [screenshot-dir]
 ## Using the board
 
 - **Reorder sections:** drag the handle left of a section name (the lists fold up while you drag), or focus the handle and press the up or down arrow. The order and each section's color are saved in `meta/config`. Work's General group stays first.
+- **Focus on a section:** the Focus button on a section header hides the other sections in that list, and the add box defaults to it. Show all sections brings them back. Focus lasts until you leave the page.
 - **Filters:** search, source, status, due date, and a list or section picker. Dragging is off while a filter is active. Reset filters clears them.
 - **Summary tiles are filters:** click To sort, Work open, Personal open, Overdue or Done this week to show only those items. Click the tile again, or Reset filters, to go back.
 - **Inbox:** the Hide button tucks it away, and Show Inbox brings it back. When the Inbox is empty it takes no space at all and returns by itself when something lands in it.

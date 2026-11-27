@@ -302,6 +302,11 @@ body.selmode { padding-bottom: 80px; }
 .group-head h3 { align-items: center; }
 .group.sdragging { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent); }
 .lane.sorting .group > .list { display: none; }
+.focusbar { display: flex; align-items: center; gap: 10px; justify-content: space-between; margin: 0 10px 8px; padding: 7px 10px 7px 12px; border-radius: 10px; font-size: 12.5px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.focusbar b { font-weight: 600; }
+.sfocus { appearance: none; border: 1px solid transparent; background: transparent; border-radius: 8px; padding: 2px 8px; font: inherit; font-size: 11.5px; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; gap: 5px; text-transform: none; letter-spacing: 0; }
+.sfocus:hover, .sfocus:focus-visible { color: var(--fg); background: var(--surface-hi); border-color: var(--line); }
+@media (hover: hover) { .sfocus { opacity: 0; } .group-head:hover .sfocus, .sfocus:focus-visible { opacity: 1; } }
 .lane.sorting .group { cursor: grabbing; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .lanes.first .card { animation: rise .38s cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(var(--i, 0) * 22ms); }
@@ -395,6 +400,7 @@ body.selmode { padding-bottom: 80px; }
       </div>
       <form class="add" data-lane="work"><input id="add-work" type="text" placeholder="Add a work item" autocomplete="off" aria-label="Add a work item"><select id="add-sub-work" aria-label="Section for the new item" hidden></select></form>
       <form class="subadd" id="subForm-work" data-lane="work"><input id="sub-name-work" type="text" placeholder="New work section" autocomplete="off" aria-label="New work section name"><button class="btn" type="submit">Add section</button></form>
+      <div class="focusbar" id="focusbar-work" hidden></div>
       <div class="lane-scroll"><div id="subs-work"></div></div>
     </section>
 
@@ -405,6 +411,7 @@ body.selmode { padding-bottom: 80px; }
       </div>
       <form class="add" data-lane="personal"><input id="add-personal" type="text" placeholder="Add a personal item" autocomplete="off" aria-label="Add a personal item"><select id="add-sub" aria-label="Sub-list for the new item"></select></form>
       <form class="subadd" id="subForm" data-lane="personal"><input id="sub-name" type="text" placeholder="New personal section" autocomplete="off" aria-label="New personal section name"><button class="btn" type="submit">Add section</button></form>
+      <div class="focusbar" id="focusbar-personal" hidden></div>
       <div class="lane-scroll"><div id="subs"></div></div>
     </section>
   </div>
@@ -436,7 +443,7 @@ body.selmode { padding-bottom: 80px; }
   var items = [], meta = null, config = null, db = null, canWrite = true;
   var expanded = {}, drag = null, pendingRender = false, loadedOnce = false, syncing = false, q = "", firstPaint = true, srcFilter = "all", flashId = null, lastList = "work";
   var views = { work: "sections", personal: "sections" };
-  var flt = { status: "all", due: "any", sec: "", lane: "", recent: false }, inboxHide = false, selMode = false, sel = {}, lastSel = null, sdrag = null, confirmDel = false;
+  var focus = { work: null, personal: null }, flt = { status: "all", due: "any", sec: "", lane: "", recent: false }, inboxHide = false, selMode = false, sel = {}, lastSel = null, sdrag = null, confirmDel = false;
   try { var sv = JSON.parse(localStorage.getItem("pab.views") || "{}"); if (sv.work === "stack") views.work = "stack"; if (sv.personal === "stack") views.personal = "stack"; } catch (err) {}
   try { inboxHide = localStorage.getItem("pab.inbox") === "hidden"; } catch (err) {}
   function saveInbox() { try { localStorage.setItem("pab.inbox", inboxHide ? "hidden" : "shown"); } catch (err) {} }
@@ -669,17 +676,22 @@ body.selmode { padding-bottom: 80px; }
   }
   function closeComposer() { var f = $("composer"); f.hidden = true; f.dataset.edit = ""; }
 
+  function focusedSec(lane) {
+    var f = focus[lane]; if (f === null || f === undefined) return null;
+    return sectionsFor(lane).filter(function (x) { return !x.flat && x.id === f; })[0] || null;
+  }
   function laneBody(lane) {
     var secs = sectionsFor(lane), real = secs.some(function (x) { return !x.flat; });
-    if (views[lane] === "stack" && (lane === "personal" || real)) {
+    var fs = focusedSec(lane); if (fs) secs = [fs];
+    if (!fs && views[lane] === "stack" && (lane === "personal" || real)) {
       return '<div class="group stack" data-lane="' + lane + '" data-sub="*"><div class="list" id="list-' + lane + '" data-lane="' + lane + '" data-sub="*">' + listHtml(lane, "*") + "</div></div>";
     }
     return secs.map(function (x) {
       if (x.flat) return '<div class="group" data-lane="' + lane + '" data-sub=""><div class="list" id="list-' + lane + '" data-lane="' + lane + '" data-sub="">' + listHtml(lane, "") + "</div></div>";
-      var movable = canWrite && !filtering() && x.id !== "";
+      var movable = canWrite && !filtering() && x.id !== "" && !fs;
       var grip = movable ? '<button type="button" class="sgrip" data-lane="' + lane + '" data-sub="' + esc(x.id) + '" aria-label="Move section: ' + esc(x.name) + '. Drag, or press the up and down arrow keys." title="Drag to reorder sections"><svg width="12" height="16" viewBox="0 0 14 18" fill="currentColor" aria-hidden="true"><circle cx="4" cy="3" r="1.5"/><circle cx="10" cy="3" r="1.5"/><circle cx="4" cy="9" r="1.5"/><circle cx="10" cy="9" r="1.5"/><circle cx="4" cy="15" r="1.5"/><circle cx="10" cy="15" r="1.5"/></svg></button>' : "";
       var selAll = selMode && canWrite ? '<button type="button" class="btn quiet" data-act="sel-group" data-lane="' + lane + '" data-sub="' + esc(x.id) + '">Select all</button>' : "";
-      return '<div class="group" data-lane="' + lane + '" data-sub="' + esc(x.id) + '"><div class="group-head"><h3>' + grip + '<i class="gdot' + (x.id === "" ? " gen" : "") + '" style="--h:' + subHue(lane, x.id) + '"></i>' + esc(x.name) + '</h3><div class="gtools">' + selAll + '<span class="count">' + openIn(lane, x.id).length + "</span></div></div>" +
+      return '<div class="group" data-lane="' + lane + '" data-sub="' + esc(x.id) + '"><div class="group-head"><h3>' + grip + '<i class="gdot' + (x.id === "" ? " gen" : "") + '" style="--h:' + subHue(lane, x.id) + '"></i>' + esc(x.name) + '</h3><div class="gtools">' + (real ? '<button type="button" class="sfocus" data-act="' + (fs ? "unfocus" : "focus") + '" data-lane="' + lane + '" data-sub="' + esc(x.id) + '" title="' + (fs ? "Show all sections again" : "Show only this section") + '" aria-label="' + (fs ? "Show all sections" : "Focus on " + esc(x.name)) + '"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/></svg>' + (fs ? "Show all" : "Focus") + "</button>" : "") + selAll + '<span class="count">' + openIn(lane, x.id).length + "</span></div></div>" +
         '<div class="list" data-lane="' + lane + '" data-sub="' + esc(x.id) + '">' + listHtml(lane, x.id) + "</div></div>";
     }).join("");
   }
@@ -769,12 +781,18 @@ body.selmode { padding-bottom: 80px; }
     $("lanesBox").classList.toggle("no-inbox", !showInbox);
     $("inboxBtn").hidden = !(liveInbox > 0 && !showInbox); $("inboxN").textContent = liveInbox;
     $("list-inbox").innerHTML = showInbox ? listHtml("inbox", "") : "";
+    ["work", "personal"].forEach(function (l) { if (focus[l] !== null && !focusedSec(l)) focus[l] = null; });
     $("subs-work").innerHTML = laneBody("work");
     $("subs").innerHTML = laneBody("personal");
+    ["work", "personal"].forEach(function (l) {
+      var fb = $("focusbar-" + l), fs = focusedSec(l);
+      fb.hidden = !fs; fb.innerHTML = fs ? '<span>Showing only <b>' + esc(fs.name) + '</b>. Other sections are hidden.</span><button type="button" class="btn quiet" data-act="unfocus" data-lane="' + l + '">Show all sections</button>' : "";
+    });
     var ws = workSubs(), sw = $("add-sub-work"), curw = sw.value;
     sw.hidden = !ws.length;
     sw.innerHTML = '<option value="">General</option>' + ws.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.name) + "</option>"; }).join("");
     sw.value = ws.some(function (x) { return x.id === curw; }) ? curw : "";
+    if (focusedSec("work")) sw.value = focus.work;
     ["work", "personal"].forEach(function (lane) {
       var seg = document.querySelector('.view[data-lane="' + lane + '"]');
       seg.hidden = lane === "work" && !ws.length;
@@ -784,6 +802,7 @@ body.selmode { padding-bottom: 80px; }
     var sel = $("add-sub"), cur = sel.value;
     sel.innerHTML = s.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.name) + "</option>"; }).join("");
     sel.value = cur && s.some(function (x) { return x.id === cur; }) ? cur : (s.some(function (x) { return x.id === "other"; }) ? "other" : s[0].id);
+    if (focusedSec("personal")) sel.value = focus.personal;
 
     ["inbox", "work", "personal"].forEach(function (lane) {
       var all = items.filter(function (i) { return statusOf(i) !== "archived" && laneOf(i) === lane; });
@@ -957,6 +976,8 @@ body.selmode { padding-bottom: 80px; }
     var b = e.target.closest("[data-act]"); if (!b) return;
     var act = b.dataset.act, holder = b.closest("[data-id]"), id = holder && holder.dataset.id;
     if (act === "toggle") { expanded[id] = !expanded[id]; render(); return; }
+    if (act === "focus") { focus[b.dataset.lane] = b.dataset.sub; render(); var lp = document.querySelector(".lane." + b.dataset.lane + " .lane-scroll"); if (lp) lp.scrollTop = 0; return; }
+    if (act === "unfocus") { focus[b.dataset.lane] = null; render(); return; }
     if (!db || !canWrite) return;
     if (act === "bulk-exit") { setSelMode(false); return; }
     if (act === "bulk-all") { document.querySelectorAll(".lane .card").forEach(function (c) { setSel(c.dataset.id, true); }); renderBulk(); return; }

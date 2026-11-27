@@ -446,6 +446,29 @@ const fake = `
     check("the Inbox reappears by itself when an item lands in it", await page.locator(".lane.inbox").isVisible() && (await page.locator("#list-inbox .card").count()) === inboxIds.length);
   }
 
+  // ---- focus on one section ----
+  {
+    const groups = await page.locator("#subs .group").count();
+    await page.locator('#subs .group[data-sub="taxes"] .sfocus').click();
+    check("Focus hides the other Personal sections", (await page.locator("#subs .group").count()) === 1 && (await page.locator('#subs .group[data-sub="taxes"]').count()) === 1 && await page.locator("#focusbar-personal").isVisible());
+    check("the other lanes are untouched by focus", (await page.locator("#subs-work .group").count()) >= 2 && await page.locator("#focusbar-work").isHidden());
+    check("the add box defaults to the focused section", (await page.locator("#add-sub").inputValue()) === "taxes");
+    check("section handles are off while focused", (await page.locator("#subs .sgrip").count()) === 0);
+    await page.fill("#add-personal", "Focused add test");
+    await page.press("#add-personal", "Enter");
+    await page.waitForTimeout(300);
+    const added = Object.values((await store()).items).find((i) => i.title === "Focused add test");
+    check("a task added while focused lands in that section", added && added.sub === "taxes" && (await page.locator('#subs .card', { hasText: "Focused add test" }).count()) === 1);
+    await page.evaluate((id) => window.claude.use("db").then((db) => db.doc("items/" + id).delete()), Object.entries((await store()).items).find(([, i]) => i.title === "Focused add test")[0]);
+    await page.waitForTimeout(200);
+    await page.locator('#focusbar-personal [data-act="unfocus"]').click();
+    check("Show all sections brings the rest back", (await page.locator("#subs .group").count()) === groups && await page.locator("#focusbar-personal").isHidden());
+    await page.locator('#subs-work .group[data-sub=""] .sfocus').click();
+    check("Work's General group can be focused too", (await page.locator("#subs-work .group").count()) === 1 && (await page.locator('#subs-work .group[data-sub=""]').count()) === 1);
+    await page.locator('#focusbar-work [data-act="unfocus"]').click();
+    check("and released", (await page.locator("#subs-work .group").count()) >= 2);
+  }
+
   // ---- section order ----
   {
     const order = () => page.locator("#subs .group").evaluateAll((els) => els.map((e) => e.dataset.sub));
