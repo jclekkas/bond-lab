@@ -397,6 +397,103 @@ const fake = `
   await page.click('.view[data-lane="work"] [data-view="sections"]');
   await page.waitForTimeout(200);
 
+  // ---- filters ----
+  {
+    const all = await page.locator(".lane .card").count();
+    await page.selectOption("#fDue", "overdue");
+    const od = await page.locator(".lane .card").count();
+    check("the overdue filter narrows the board", od >= 1 && od < all && (await page.locator(".lane .card .chip.due-over").count()) === od, od + " of " + all);
+    check("filters turn dragging off and show Reset", (await page.locator(".grip").count()) === 0 && (await page.locator("#fReset").isVisible()));
+    await page.selectOption("#fDue", "any");
+    await page.selectOption("#fSec", "personal:taxes");
+    const inTaxes = await page.locator('.lane .card').evaluateAll((els) => els.every((e) => !!e.closest('.group[data-sub="taxes"][data-lane="personal"]')));
+    check("the section filter shows only that section", (await page.locator(".lane .card").count()) >= 1 && inTaxes);
+    await page.selectOption("#fStatus", "done");
+    check("status Done only hides open items", (await page.locator(".lane .card:not(.is-done)").count()) === 0);
+    await page.click("#fReset");
+    check("Reset filters restores every card", (await page.locator(".lane .card").count()) === all && (await page.locator("#fReset").isHidden()), (await page.locator(".lane .card").count()) + " vs " + all);
+  }
+
+  // ---- section order ----
+  {
+    const order = () => page.locator("#subs .group").evaluateAll((els) => els.map((e) => e.dataset.sub));
+    const before = await order();
+    await page.locator('.sgrip[data-lane="personal"][data-sub="taxes"]').focus();
+    await page.keyboard.press("ArrowDown");
+    await page.waitForTimeout(250);
+    const after = await order();
+    const cfg = (await store()).meta.config.subs.map((x) => x.id);
+    check("ArrowDown on a section handle moves it down and saves the order", before[1] === "taxes" && after[2] === "taxes" && JSON.stringify(cfg) === JSON.stringify(after), JSON.stringify([before, after, cfg]));
+    check("section colors are saved so they stay put", (await store()).meta.config.subs.every((x) => typeof x.h === "number"));
+    const last = after[after.length - 1];
+    await page.locator('.sgrip[data-lane="personal"][data-sub="' + last + '"]').scrollIntoViewIfNeeded();
+    const gh = await page.locator('.sgrip[data-lane="personal"][data-sub="' + last + '"]').boundingBox();
+    await page.mouse.move(gh.x + gh.width / 2, gh.y + gh.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(gh.x + 20, gh.y - 40, { steps: 4 });
+    const top = await page.locator('#subs .group').first().boundingBox();
+    await page.mouse.move(gh.x + 20, top.y + 4, { steps: 8 });
+    check("while sorting, the lists fold up", await page.locator(".lane.personal.sorting").count() === 1);
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    const after2 = await order();
+    const cfg2 = (await store()).meta.config.subs.map((x) => x.id);
+    check("dragging a section handle moves it to the top and saves", after2[0] === last && JSON.stringify(cfg2) === JSON.stringify(after2) && (await page.locator(".lane.sorting").count()) === 0, JSON.stringify([after2, cfg2]));
+    check("the General group of Work has no handle", (await page.locator('.group[data-lane="work"][data-sub=""] .sgrip').count()) === 0);
+    check("an item's section is unchanged by reordering sections", (await store()).items.p2.sub === "taxes");
+  }
+
+  // ---- select mode, bulk archive and delete ----
+  {
+    await page.evaluate(() => document.activeElement && document.activeElement.blur());
+    await page.keyboard.press("s");
+    check("S turns on select mode and shows the action bar", await page.locator("#bulkBar").isVisible() && (await page.locator(".grip").count()) === 0 && (await page.locator(".lane .card input[type=checkbox]").count()) === 0);
+    const ids = await page.locator("#subs .card:not(.is-done)").evaluateAll((els) => els.map((e) => e.dataset.id));
+    await page.locator('.card[data-id="' + ids[0] + '"]').click();
+    await page.locator('.card[data-id="' + ids[1] + '"]').click();
+    check("clicking cards selects them", (await page.locator("#bulkN").innerText()) === "2" && (await page.locator(".card.sel").count()) === 2);
+    await page.locator('.card[data-id="' + ids[1] + '"]').click();
+    check("clicking again deselects", (await page.locator("#bulkN").innerText()) === "1");
+    await page.locator('.card[data-id="' + ids[ids.length - 1] + '"]').click({ modifiers: ["Shift"] });
+    check("shift-click selects a range", (await page.locator("#subs .card.sel").count()) >= 2 && (await page.locator("#bulkN").innerText()) !== "1");
+    await page.click('[data-act="bulk-exit"]');
+    await page.keyboard.press("s");
+    await page.click('[data-act="sel-group"][data-lane="personal"][data-sub="financial"]');
+    check("Select all on a section selects its cards", await page.locator('.group[data-sub="financial"] .card:not(.sel)').count() === 0);
+    if (shots) await page.screenshot({ path: path.join(shots, "8-select-mode.png"), fullPage: true });
+    // archive a known pair
+    await page.click('[data-act="bulk-exit"]');
+    await page.keyboard.press("s");
+    await page.locator('.card[data-id="' + ids[0] + '"]').click();
+    await page.locator('.card[data-id="' + ids[1] + '"]').click();
+    const archivedBefore = Object.values((await store()).items).filter((i) => i.archived).length;
+    await page.click("#bulkArch");
+    await page.waitForTimeout(150);
+    check("archiving flies cards toward the Archive button", (await page.locator(".card.fly").count()) >= 1);
+    await page.waitForTimeout(1100);
+    const sa = await store();
+    check("bulk archive archives both and they leave the board", sa.items[ids[0]].archived && sa.items[ids[1]].archived && (await page.locator('.card[data-id="' + ids[0] + '"]').count()) === 0 && (await page.locator('.card[data-id="' + ids[1] + '"]').count()) === 0);
+    check("the Archive button count goes up by two", (await page.locator("#archN").innerText()) === String(archivedBefore + 2), await page.locator("#archN").innerText());
+    check("flying clones are cleaned up", (await page.locator(".card.fly").count()) === 0);
+    await page.click(".toast button");
+    await page.waitForTimeout(400);
+    const su = await store();
+    check("Undo brings both back", !su.items[ids[0]].archived && !su.items[ids[1]].archived && (await page.locator('.card[data-id="' + ids[0] + '"]').count()) === 1);
+    // delete one
+    await page.locator('.card[data-id="' + ids[0] + '"]').click();
+    await page.click("#bulkDel");
+    await page.waitForTimeout(700);
+    check("bulk delete removes the item", !(await store()).items[ids[0]]);
+    await page.click(".toast button");
+    await page.waitForTimeout(400);
+    check("Undo restores a bulk delete", !!(await store()).items[ids[0]]);
+    await page.keyboard.press("Escape");
+    check("Escape leaves select mode", await page.locator("#bulkBar").isHidden() && (await page.locator(".grip").count()) > 0 && (await page.locator(".card.sel").count()) === 0);
+    await page.click("#archBtn");
+    check("the Archive button opens the archive", await page.locator("#archiveBox").evaluate((el) => el.open));
+    await page.evaluate(() => { document.getElementById("archiveBox").open = false; });
+  }
+
   // the Refresh button is always there; without Plaud access it explains why, and R triggers it
   check("the Refresh from Plaud button is visible", await page.locator("#syncBtn").isVisible() && /Refresh from Plaud/.test(await page.locator("#syncBtn").innerText()));
   await page.evaluate(() => { window.__use = window.claude.use; window.claude.use = (n) => (n === "mcp" ? Promise.resolve(null) : window.__use(n)); });

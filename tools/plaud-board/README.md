@@ -20,6 +20,12 @@ Run the test (Playwright required):
 node tools/plaud-board/test/smoke.cjs [screenshot-dir]
 ```
 
+## Using the board
+
+- **Reorder sections:** drag the handle left of a section name (the lists fold up while you drag), or focus the handle and press the up or down arrow. The order and each section's color are saved in `meta/config`. Work's General group stays first.
+- **Filters:** search, source, status, due date, and a list or section picker. Dragging is off while a filter is active. Reset filters clears them.
+- **Select several:** the Select button (or S) turns on select mode. Click cards to pick them, shift-click for a range, Select all on a section, then Archive or Delete from the bar. Archived cards fly into the Archive button and leave the board. Undo is offered after each bulk action.
+
 ## Data model
 
 Collection `items`, one document per item. Lists: `inbox` (holding tank for new Plaud items), `work`, and `personal` with a `sub`.
@@ -37,7 +43,7 @@ Collection `items`, one document per item. Lists: `inbox` (holding tank for new 
 | `due` | `YYYY-MM-DD` or empty |
 | `origin`, `createdAt` | `plaud` (from a recording) or `manual` (added by the owner), ISO time |
 
-Documents `meta/config` (`subs`: Personal sections, `workSubs`: Work sections, each a list of `{id, name}`) and `meta/sync` (`lastSyncAt`, `processedFileIds`, `note`).
+Documents `meta/config` (`subs`: Personal sections, `workSubs`: Work sections, each a list of `{id, name, h}` in display order, where `h` is a saved color hue) and `meta/sync` (`lastSyncAt`, `processedFileIds`, `note`).
 
 ## Refresh
 

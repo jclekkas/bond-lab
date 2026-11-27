@@ -257,6 +257,39 @@ details.archive summary { cursor: pointer; color: var(--muted); font-size: 13px;
 .subpill:has(span)::after { display: none; }
 .card.is-done .subpill { display: none; }
 .group.stack { padding-top: 0; }
+/* filters, select mode, section ordering */
+.toolrow { align-items: center; }
+.filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; flex: 1 1 auto; }
+.fsel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 6px 9px; font: inherit; font-size: 12.5px; color: var(--muted); cursor: pointer; max-width: 190px; }
+.fsel.on { color: var(--fg); border-color: var(--accent); background: var(--accent-soft); }
+.tools-r { display: flex; gap: 8px; align-items: center; }
+.hint.keys { margin: -4px 0 12px; }
+.btn.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.archbtn { display: inline-flex; align-items: center; gap: 7px; }
+.archbtn b { font-family: var(--font-mono); font-weight: 500; font-size: 11px; color: var(--faint); }
+.archbtn.bump { animation: bump .6s ease; }
+@keyframes bump { 30% { transform: scale(1.12); border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); } }
+.card.fly { position: fixed; z-index: 65; margin: 0; pointer-events: none; transform-origin: center; transition: transform .55s cubic-bezier(.5, 0, .75, .4), opacity .55s ease; }
+.selbox { width: 18px; height: 18px; border-radius: 6px; border: 1.5px solid var(--line-hi); background: var(--bg); margin-top: 2px; position: relative; transition: background .12s, border-color .12s; }
+.card.selmode { cursor: pointer; user-select: none; }
+.card.selmode .title { pointer-events: none; }
+.card.selmode.sel { border-color: var(--accent); background: var(--accent-soft); }
+.card.selmode.sel .selbox { background: var(--accent); border-color: var(--accent); }
+.card.selmode.sel .selbox::after { content: ""; position: absolute; left: 5px; top: 1.5px; width: 4px; height: 9px; border: solid var(--accent-ink); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.card.selmode .more, .card.selmode .acts { display: none; }
+.bulk { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 66; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; background: var(--panel); border: 1px solid var(--line-hi); border-radius: 14px; padding: 9px 12px; box-shadow: var(--shadow); max-width: calc(100% - 24px); animation: rise .2s ease both; }
+.bulk .bn { font-size: 13px; color: var(--muted); padding: 0 6px; }
+.bulk .bn b { color: var(--fg); font-family: var(--font-mono); }
+.bulk .btn:disabled { opacity: .4; }
+body.selmode .toast { bottom: calc(90px + env(safe-area-inset-bottom, 0px)); }
+body.selmode { padding-bottom: 80px; }
+.group-head .gtools { display: flex; align-items: center; gap: 6px; }
+.sgrip { appearance: none; border: 0; background: transparent; width: 24px; height: 24px; border-radius: 6px; color: var(--faint); cursor: grab; touch-action: none; display: inline-grid; place-content: center; margin-right: 4px; opacity: .6; }
+.sgrip:hover, .sgrip:focus-visible { opacity: 1; background: var(--surface-hi); color: var(--fg); }
+.group-head h3 { align-items: center; }
+.group.sdragging { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent); }
+.lane.sorting .group > .list { display: none; }
+.lane.sorting .group { cursor: grabbing; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .lanes.first .card { animation: rise .38s cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(var(--i, 0) * 22ms); }
 
@@ -319,8 +352,18 @@ details.archive summary { cursor: pointer; color: var(--muted); font-size: 13px;
       <button type="button" data-src="plaud"><svg width="12" height="11" viewBox="0 0 22 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M3 8v4M8 4v12M13 7v6M18 9v2"/></svg>From Plaud <b id="n-plaud"></b></button>
       <button type="button" data-src="manual"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Added by me <b id="n-manual"></b></button>
     </div>
-    <span class="hint kbd">Press N to add a task, / to search, R to refresh from Plaud</span>
+    <div class="filters" id="filters" role="group" aria-label="Filters">
+      <select id="fStatus" class="fsel" aria-label="Filter by status"><option value="all">Open and done</option><option value="open">Open only</option><option value="done">Done only</option></select>
+      <select id="fDue" class="fsel" aria-label="Filter by due date"><option value="any">Any due date</option><option value="overdue">Overdue</option><option value="week">Due in 7 days</option><option value="dated">Has a due date</option><option value="none">No due date</option></select>
+      <select id="fSec" class="fsel" aria-label="Filter by list or section"></select>
+      <button type="button" class="btn quiet" id="fReset" hidden>Reset filters</button>
+    </div>
+    <div class="tools-r">
+      <button type="button" class="btn" id="selBtn" aria-pressed="false" title="Select several items to archive or delete (S)">Select</button>
+      <button type="button" class="btn archbtn" id="archBtn" title="Open the archive"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg>Archive <b id="archN">0</b></button>
+    </div>
   </div>
+  <div class="hint kbd keys">Press N to add a task, / to search, R to refresh from Plaud, S to select</div>
 
   <div class="lanes" id="lanesBox">
     <section class="lane inbox" aria-labelledby="h-inbox">
@@ -358,12 +401,21 @@ details.archive summary { cursor: pointer; color: var(--muted); font-size: 13px;
   </details>
 </div>
 
+<div class="bulk" id="bulkBar" role="region" aria-label="Selected items" hidden>
+  <span class="bn"><b id="bulkN">0</b> selected</span>
+  <button type="button" class="btn" data-act="bulk-all">Select all shown</button>
+  <button type="button" class="btn" data-act="bulk-archive" id="bulkArch">Archive</button>
+  <button type="button" class="btn danger" data-act="bulk-delete" id="bulkDel">Delete</button>
+  <button type="button" class="btn quiet" data-act="bulk-exit">Done selecting</button>
+</div>
+
 <script>
 (function () {
   var DEFAULT_SUBS = [{ id: "financial", name: "Financial" }, { id: "taxes", name: "Taxes" }, { id: "other", name: "Other" }];
   var items = [], meta = null, config = null, db = null, canWrite = true;
   var expanded = {}, drag = null, pendingRender = false, loadedOnce = false, syncing = false, q = "", firstPaint = true, srcFilter = "all", flashId = null, lastList = "work";
   var views = { work: "sections", personal: "sections" };
+  var flt = { status: "all", due: "any", sec: "" }, selMode = false, sel = {}, lastSel = null, sdrag = null;
   try { var sv = JSON.parse(localStorage.getItem("pab.views") || "{}"); if (sv.work === "stack") views.work = "stack"; if (sv.personal === "stack") views.personal = "stack"; } catch (err) {}
   function saveViews() { try { localStorage.setItem("pab.views", JSON.stringify(views)); } catch (err) {} }
 
@@ -398,7 +450,7 @@ details.archive summary { cursor: pointer; color: var(--muted); font-size: 13px;
   }
   function subOrder(i) { var s = sectionsFor(laneOf(i)), id = subIdOf(i); for (var k = 0; k < s.length; k++) if (s[k].id === id) return k; return 0; }
   var PALETTE = [214, 160, 38, 290, 348, 96, 190, 22, 322];
-  function subHue(lane, id) { var s = subsOf(lane); for (var k = 0; k < s.length; k++) if (s[k].id === id) return PALETTE[k % PALETTE.length]; return 220; }
+  function subHue(lane, id) { var s = subsOf(lane); for (var k = 0; k < s.length; k++) if (s[k].id === id) return typeof s[k].h === "number" ? s[k].h : PALETTE[k % PALETTE.length]; return 220; }
   function suggestion(i) {
     if (i.suggestLane === "work") return { lane: "work", sub: "", label: "Work", tone: "w" };
     if (i.suggestLane === "personal") {
@@ -431,10 +483,23 @@ details.archive summary { cursor: pointer; color: var(--muted); font-size: 13px;
   }
   function rankTopOfSection(lane, sub) { var l = openIn(lane, sub); return l.length ? rankFor(lane, null, null, l[0]).rank : bottomRank(lane); }
   function rankBottomOfSection(lane, sub) { var l = openIn(lane, sub); return l.length ? rankFor(lane, null, l[l.length - 1], null).rank : bottomRank(lane); }
-  function filtering() { return !!q || srcFilter !== "all"; }
+  function narrowed() { return !!q || srcFilter !== "all" || flt.status !== "all" || flt.due !== "any" || flt.sec !== ""; }
+  function filtering() { return narrowed() || selMode; }
   function matches(i) {
     if (srcFilter === "manual" && i.origin !== "manual") return false;
     if (srcFilter === "plaud" && i.origin === "manual") return false;
+    var st = statusOf(i);
+    if (flt.status === "open" && st !== "open") return false;
+    if (flt.status === "done" && st !== "done") return false;
+    if (flt.due !== "any") {
+      var d = i.due ? new Date(i.due + "T00:00:00") : null, ok = d && !isNaN(d), t0 = new Date(); t0.setHours(0, 0, 0, 0);
+      var days = ok ? Math.round((d - t0) / 86400000) : null;
+      if (flt.due === "none" && ok) return false;
+      if (flt.due === "dated" && !ok) return false;
+      if (flt.due === "overdue" && !(ok && days < 0 && st !== "done")) return false;
+      if (flt.due === "week" && !(ok && days >= 0 && days <= 7 && st !== "done")) return false;
+    }
+    if (flt.sec) { var sp = flt.sec.split(":"); if (laneOf(i) !== sp[0] || subIdOf(i) !== (sp[1] || "")) return false; }
     return !q || (String(i.title) + " " + (i.detail || "") + " " + (i.source || "")).toLowerCase().indexOf(q) >= 0;
   }
 
@@ -502,9 +567,9 @@ details.archive summary { cursor: pointer; color: var(--muted); font-size: 13px;
         (i.source ? '<div class="src">From: ' + esc(i.source) + "</div>" : "") +
         (canWrite ? '<div class="acts">' + moves + '<button class="btn" data-act="edit">Edit</button><button class="btn" data-act="archive">Archive</button><button class="btn danger" data-act="delete">Delete</button></div>' : "") + "</div>";
     }
-    return '<article class="card' + (done ? " is-done" : "") + '" data-id="' + esc(i.id) + '" style="--i:' + Math.min(idx, 14) + '">' +
+    return '<article class="card' + (done ? " is-done" : "") + (selMode ? " selmode" + (sel[i.id] ? " sel" : "") : "") + '" data-id="' + esc(i.id) + '"' + (selMode ? ' role="checkbox" aria-checked="' + (sel[i.id] ? "true" : "false") + '" tabindex="0"' : "") + ' style="--i:' + Math.min(idx, 14) + '">' +
       '<span class="pos" title="Priority position">' + (done ? "" : pad(n)) + "</span>" +
-      '<input type="checkbox" id="c-' + esc(i.id) + '" aria-label="' + (done ? "Reopen: " : "Mark done: ") + esc(i.title) + '"' + (done ? " checked" : "") + (canWrite ? "" : " disabled") + ">" +
+      (selMode ? '<span class="selbox" aria-hidden="true"></span>' : '<input type="checkbox" id="c-' + esc(i.id) + '" aria-label="' + (done ? "Reopen: " : "Mark done: ") + esc(i.title) + '"' + (done ? " checked" : "") + (canWrite ? "" : " disabled") + ">") +
       '<div class="body"><button class="title" data-act="toggle" aria-expanded="' + open + '">' + esc(i.title) + "</button>" +
       '<div class="chips">' + chips + accept + sendto + "</div>" + more + "</div>" +
       (canWrite && !done && !filtering() ? '<button class="grip" aria-label="Drag to reorder: ' + esc(i.title) + '" title="Drag to reorder or move to another list"><svg width="14" height="18" viewBox="0 0 14 18" fill="currentColor" aria-hidden="true"><circle cx="4" cy="3" r="1.5"/><circle cx="10" cy="3" r="1.5"/><circle cx="4" cy="9" r="1.5"/><circle cx="10" cy="9" r="1.5"/><circle cx="4" cy="15" r="1.5"/><circle cx="10" cy="15" r="1.5"/></svg></button>' : "<span></span>") +
@@ -518,7 +583,7 @@ details.archive summary { cursor: pointer; color: var(--muted); font-size: 13px;
       if (!matches(i)) return "";
       return cardHtml(i, n, shown++, sub === "*");
     }).join("");
-    if (q && g.length && !shown) return '<div class="no-match">No matches here</div>';
+    if (narrowed() && g.length && !shown) return '<div class="no-match">No matches here</div>';
     return html;
   }
 
@@ -582,15 +647,88 @@ details.archive summary { cursor: pointer; color: var(--muted); font-size: 13px;
     }
     return secs.map(function (x) {
       if (x.flat) return '<div class="group" data-lane="' + lane + '" data-sub=""><div class="list" id="list-' + lane + '" data-lane="' + lane + '" data-sub="">' + listHtml(lane, "") + "</div></div>";
-      return '<div class="group" data-lane="' + lane + '" data-sub="' + esc(x.id) + '"><div class="group-head"><h3><i class="gdot' + (x.id === "" ? " gen" : "") + '" style="--h:' + subHue(lane, x.id) + '"></i>' + esc(x.name) + '</h3><span class="count">' + openIn(lane, x.id).length + "</span></div>" +
+      var movable = canWrite && !filtering() && x.id !== "";
+      var grip = movable ? '<button type="button" class="sgrip" data-lane="' + lane + '" data-sub="' + esc(x.id) + '" aria-label="Move section: ' + esc(x.name) + '. Drag, or press the up and down arrow keys." title="Drag to reorder sections"><svg width="12" height="16" viewBox="0 0 14 18" fill="currentColor" aria-hidden="true"><circle cx="4" cy="3" r="1.5"/><circle cx="10" cy="3" r="1.5"/><circle cx="4" cy="9" r="1.5"/><circle cx="10" cy="9" r="1.5"/><circle cx="4" cy="15" r="1.5"/><circle cx="10" cy="15" r="1.5"/></svg></button>' : "";
+      var selAll = selMode && canWrite ? '<button type="button" class="btn quiet" data-act="sel-group" data-lane="' + lane + '" data-sub="' + esc(x.id) + '">Select all</button>' : "";
+      return '<div class="group" data-lane="' + lane + '" data-sub="' + esc(x.id) + '"><div class="group-head"><h3>' + grip + '<i class="gdot' + (x.id === "" ? " gen" : "") + '" style="--h:' + subHue(lane, x.id) + '"></i>' + esc(x.name) + '</h3><div class="gtools">' + selAll + '<span class="count">' + openIn(lane, x.id).length + "</span></div></div>" +
         '<div class="list" data-lane="' + lane + '" data-sub="' + esc(x.id) + '">' + listHtml(lane, x.id) + "</div></div>";
     }).join("");
   }
 
+  function renderFilters() {
+    var ws = workSubs(), opts = '<option value="">All lists and sections</option><optgroup label="Inbox"><option value="inbox:">Inbox</option></optgroup><optgroup label="Work"><option value="work:">' + (ws.length ? "Work, General" : "Work") + "</option>" +
+      ws.map(function (x) { return '<option value="work:' + esc(x.id) + '">Work, ' + esc(x.name) + "</option>"; }).join("") + '</optgroup><optgroup label="Personal">' +
+      subs().map(function (x) { return '<option value="personal:' + esc(x.id) + '">Personal, ' + esc(x.name) + "</option>"; }).join("") + "</optgroup>";
+    var sec = $("fSec");
+    if (sec.dataset.sig !== opts) { sec.innerHTML = opts; sec.dataset.sig = opts; }
+    if (flt.sec && sec.querySelector('option[value="' + flt.sec + '"]') == null) flt.sec = "";
+    sec.value = flt.sec; $("fStatus").value = flt.status; $("fDue").value = flt.due;
+    $("fStatus").classList.toggle("on", flt.status !== "all"); $("fDue").classList.toggle("on", flt.due !== "any"); sec.classList.toggle("on", !!flt.sec);
+    $("fReset").hidden = !(flt.status !== "all" || flt.due !== "any" || flt.sec || srcFilter !== "all" || q);
+    var sb = $("selBtn"); sb.classList.toggle("on", selMode); sb.setAttribute("aria-pressed", selMode ? "true" : "false"); sb.textContent = selMode ? "Cancel selecting" : "Select";
+    sb.hidden = !canWrite;
+    document.body.classList.toggle("selmode", selMode);
+  }
+  function selIds() { return Object.keys(sel).filter(function (id) { return sel[id] && byId(id); }); }
+  function renderBulk() {
+    var bar = $("bulkBar"); bar.hidden = !(selMode && canWrite);
+    Object.keys(sel).forEach(function (id) { if (!byId(id)) delete sel[id]; });
+    var n = selIds().length; $("bulkN").textContent = n;
+    $("bulkArch").disabled = !n; $("bulkDel").disabled = !n;
+    $("bulkArch").textContent = n ? "Archive " + n : "Archive"; $("bulkDel").textContent = n ? "Delete " + n : "Delete";
+  }
+  function setSel(id, on) {
+    if (on) sel[id] = true; else delete sel[id];
+    var c = document.querySelector('.card[data-id="' + id + '"]');
+    if (c) { c.classList.toggle("sel", !!on); c.setAttribute("aria-checked", on ? "true" : "false"); }
+  }
+  function toggleSel(id, range) {
+    var lane = document.querySelector('.card[data-id="' + id + '"]'); lane = lane && lane.closest(".lane");
+    if (range && lastSel && lane) {
+      var cards = Array.prototype.slice.call(lane.querySelectorAll(".card")).map(function (c) { return c.dataset.id; });
+      var a = cards.indexOf(lastSel), b = cards.indexOf(id);
+      if (a >= 0 && b >= 0) { var on = !sel[id]; cards.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(function (x) { setSel(x, on); }); renderBulk(); return; }
+    }
+    setSel(id, !sel[id]); lastSel = id; renderBulk();
+  }
+  function setSelMode(on) { selMode = on; if (!on) { sel = {}; lastSel = null; } closeComposer(); render(); }
+  function cardEl(id) { return document.querySelector('.lane .card[data-id="' + id + '"]'); }
+  // archived cards fly into the Archive button so they visibly go somewhere
+  function flyToArchive(cards) {
+    var btn = $("archBtn"), t = btn.getBoundingClientRect(), tx = t.left + t.width / 2, ty = t.top + t.height / 2;
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    cards.filter(Boolean).slice(0, 12).forEach(function (card, k) {
+      var r = card.getBoundingClientRect(); if (r.bottom < 0 || r.top > window.innerHeight || reduce) return;
+      var c = card.cloneNode(true); c.classList.add("fly"); c.classList.remove("sel", "selmode", "dragging");
+      c.querySelectorAll("[id]").forEach(function (n) { n.removeAttribute("id"); }); c.removeAttribute("data-id"); c.setAttribute("aria-hidden", "true");
+      c.style.width = r.width + "px"; c.style.left = r.left + "px"; c.style.top = r.top + "px"; c.style.maxHeight = "none";
+      document.body.appendChild(c);
+      setTimeout(function () {
+        c.style.transform = "translate(" + (tx - r.left - r.width / 2) + "px," + (ty - r.top - r.height / 2) + "px) scale(.06)"; c.style.opacity = "0";
+      }, 20 + k * 35);
+      setTimeout(function () { c.remove(); }, 700 + k * 35);
+    });
+    setTimeout(function () { btn.classList.remove("bump"); void btn.offsetWidth; btn.classList.add("bump"); }, 380);
+  }
+
+  // section order is saved in meta/config, in the order shown
+  function saveSectionOrder(lane, ids) {
+    var cur = subsOf(lane), byid = {};
+    cur.forEach(function (x, k) { byid[x.id] = { id: x.id, name: x.name, h: typeof x.h === "number" ? x.h : PALETTE[k % PALETTE.length] }; });
+    var next = ids.filter(function (id) { return byid[id]; }).map(function (id) { return byid[id]; });
+    cur.forEach(function (x) { if (ids.indexOf(x.id) < 0) next.push(byid[x.id]); });
+    if (next.every(function (x, k) { return cur[k] && cur[k].id === x.id; })) return;
+    var out = { subs: lane === "personal" ? next : subs(), workSubs: lane === "work" ? next : workSubs() };
+    config = Object.assign({}, config || {}, out);
+    render();
+    if (db && canWrite) db.doc("meta/config").set(out).catch(fail);
+  }
+
   function render() {
-    if (drag) { pendingRender = true; return; }
+    if (drag || sdrag) { pendingRender = true; return; }
     pendingRender = false;
     var s = subs();
+    renderFilters();
 
     $("list-inbox").innerHTML = listHtml("inbox", "");
     $("subs-work").innerHTML = laneBody("work");
@@ -619,6 +757,8 @@ details.archive summary { cursor: pointer; color: var(--muted); font-size: 13px;
     var arch = items.filter(function (i) { return statusOf(i) === "archived"; })
       .sort(function (a, b) { return String(b.archivedAt || "").localeCompare(String(a.archivedAt || "")); });
     $("archiveSummary").textContent = "Archive (" + arch.length + ")";
+    $("archN").textContent = arch.length;
+    renderBulk();
     $("archiveList").innerHTML = arch.length ? arch.map(function (i) {
       var where = laneOf(i) === "work" ? "Work" + (subIdOf(i) ? ", " + subNameOf("work", subIdOf(i)) : "") : laneOf(i) === "inbox" ? "Inbox" : "Personal, " + subName(subIdOf(i));
       return '<li data-id="' + esc(i.id) + '"><span class="t">' + esc(i.title) + '</span><span class="where">' + esc(where) + "</span>" +
@@ -672,6 +812,15 @@ details.archive summary { cursor: pointer; color: var(--muted); font-size: 13px;
     var tag = (e.target.tagName || "").toLowerCase();
     var typing = tag === "input" || tag === "select" || tag === "textarea";
     if (e.key === "Escape" && !$("composer").hidden) { closeComposer(); }
+    else if (e.key === "Escape" && selMode && !typing) { setSelMode(false); }
+    else if ((e.key === " " || e.key === "Enter") && selMode && e.target.classList && e.target.classList.contains("card")) { e.preventDefault(); toggleSel(e.target.dataset.id, e.shiftKey); }
+    else if ((e.key === "s" || e.key === "S") && !typing && canWrite && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); setSelMode(!selMode); }
+    else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && e.target.classList && e.target.classList.contains("sgrip")) {
+      e.preventDefault();
+      var gl = e.target.dataset.lane, ids = Array.prototype.map.call(document.querySelectorAll('.group[data-lane="' + gl + '"]'), function (g) { return g.dataset.sub; }).filter(function (x) { return x !== ""; });
+      var at = ids.indexOf(e.target.dataset.sub), to = at + (e.key === "ArrowUp" ? -1 : 1), keep = e.target.dataset.sub;
+      if (at >= 0 && to >= 0 && to < ids.length) { ids.splice(to, 0, ids.splice(at, 1)[0]); saveSectionOrder(gl, ids); setTimeout(function () { var g = document.querySelector('.sgrip[data-lane="' + gl + '"][data-sub="' + keep + '"]'); if (g) g.focus(); }, 0); }
+    }
     else if (e.key === "/" && !typing) { e.preventDefault(); $("search").focus(); }
     else if ((e.key === "n" || e.key === "N") && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); openComposer(null); }
     else if ((e.key === "r" || e.key === "R") && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); syncNow(); }
@@ -705,7 +854,7 @@ details.archive summary { cursor: pointer; color: var(--muted); font-size: 13px;
       var cur = subsOf(slane);
       if (cur.some(function (x) { return x.id === id; })) { toast("That section already exists."); return; }
       inp.value = "";
-      var nextList = cur.concat([{ id: id, name: name }]);
+      var nextList = cur.map(function (x, k) { return typeof x.h === "number" ? x : { id: x.id, name: x.name, h: PALETTE[k % PALETTE.length] }; }).concat([{ id: id, name: name, h: PALETTE[cur.length % PALETTE.length] }]);
       db.doc("meta/config").set({ subs: slane === "personal" ? nextList : subs(), workSubs: slane === "work" ? nextList : workSubs() }).catch(fail);
       return;
     }
@@ -719,6 +868,9 @@ details.archive summary { cursor: pointer; color: var(--muted); font-size: 13px;
 
   document.addEventListener("change", function (e) {
     var cb = e.target;
+    if (cb.id === "fStatus") { flt.status = cb.value; render(); return; }
+    if (cb.id === "fDue") { flt.due = cb.value; render(); return; }
+    if (cb.id === "fSec") { flt.sec = cb.value; render(); return; }
     if (cb.matches && cb.matches(".subsel")) {
       if (!db || !canWrite) return;
       upd(cb.closest(".card").dataset.id, { sub: cb.value });
@@ -743,6 +895,11 @@ details.archive summary { cursor: pointer; color: var(--muted); font-size: 13px;
   });
 
   document.addEventListener("click", function (e) {
+    var tc = e.target.closest(".lane .card");
+    if (selMode && tc && !e.target.closest("select")) { toggleSel(tc.dataset.id, e.shiftKey); return; }
+    if (e.target.closest("#fReset")) { flt = { status: "all", due: "any", sec: "" }; srcFilter = "all"; q = ""; $("search").value = ""; render(); return; }
+    if (e.target.closest("#selBtn")) { setSelMode(!selMode); return; }
+    if (e.target.closest("#archBtn")) { var ab = $("archiveBox"); ab.open = true; ab.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
     var vb = e.target.closest(".view button");
     if (vb) { var vl = vb.closest(".view").dataset.lane; views[vl] = vb.dataset.view; saveViews(); render(); return; }
     var sb = e.target.closest("#srcSeg button");
@@ -751,6 +908,29 @@ details.archive summary { cursor: pointer; color: var(--muted); font-size: 13px;
     var act = b.dataset.act, holder = b.closest("[data-id]"), id = holder && holder.dataset.id;
     if (act === "toggle") { expanded[id] = !expanded[id]; render(); return; }
     if (!db || !canWrite) return;
+    if (act === "bulk-exit") { setSelMode(false); return; }
+    if (act === "bulk-all") { document.querySelectorAll(".lane .card").forEach(function (c) { setSel(c.dataset.id, true); }); renderBulk(); return; }
+    if (act === "sel-group") {
+      var gsel = '.group[data-lane="' + b.dataset.lane + '"][data-sub="' + b.dataset.sub + '"] .card', gc = document.querySelectorAll(gsel);
+      var allOn = gc.length && Array.prototype.every.call(gc, function (c) { return sel[c.dataset.id]; });
+      gc.forEach(function (c) { setSel(c.dataset.id, !allOn); }); renderBulk(); return;
+    }
+    if (act === "bulk-archive" || act === "bulk-delete") {
+      var picked = selIds().map(byId).filter(Boolean); if (!picked.length) return;
+      var cs = picked.map(function (x) { return cardEl(x.id); }), n = picked.length, noun = n + " item" + (n === 1 ? "" : "s");
+      sel = {}; lastSel = null; renderBulk();
+      if (act === "bulk-archive") {
+        var when = new Date().toISOString();
+        flyToArchive(cs);
+        Promise.all(cs.map(animateRemove)).then(function () { return Promise.all(picked.map(function (x) { return upd(x.id, { archived: true, archivedAt: when }); })); });
+        toast("Archived " + noun, function () { picked.forEach(function (x) { upd(x.id, { archived: false, archivedAt: null }); }); });
+      } else {
+        var copies = picked.map(function (x) { return { id: x.id, data: stripId(x) }; });
+        Promise.all(cs.map(animateRemove)).then(function () { return Promise.all(picked.map(function (x) { return db.doc("items/" + x.id).delete().catch(fail); })); });
+        toast("Deleted " + noun, function () { copies.forEach(function (c) { db.doc("items/" + c.id).set(c.data).catch(fail); }); });
+      }
+      return;
+    }
     var it = id && byId(id), card = holder && holder.classList.contains("card") ? holder : null;
     if (act === "edit" && it) { openComposer(it); return; }
     if (act === "move" && it) {
@@ -762,6 +942,7 @@ details.archive summary { cursor: pointer; color: var(--muted); font-size: 13px;
     } else if (act === "undo" && it) {
       upd(id, { done: false, doneAt: null });
     } else if (act === "archive" && it) {
+      flyToArchive([card]);
       animateRemove(card).then(function () { return upd(id, { archived: true, archivedAt: new Date().toISOString() }); });
       toast("Archived", function () { upd(id, { archived: false, archivedAt: null }); });
     } else if ((act === "delete" || act === "purge") && it) {
@@ -775,6 +956,7 @@ details.archive summary { cursor: pointer; color: var(--muted); font-size: 13px;
       var dn = items.filter(function (x) { return statusOf(x) === "done" && laneOf(x) === lane; });
       if (!dn.length) return;
       var cards = dn.map(function (x) { return document.querySelector('.card[data-id="' + x.id + '"]'); });
+      flyToArchive(cards);
       Promise.all(cards.map(animateRemove)).then(function () {
         var now = new Date().toISOString();
         return Promise.all(dn.map(function (x) { return upd(x.id, { archived: true, archivedAt: now }); }));
@@ -787,6 +969,17 @@ details.archive summary { cursor: pointer; color: var(--muted); font-size: 13px;
 
   /* ---------- drag and drop (pointer events: mouse, pen and touch) ---------- */
   document.addEventListener("pointerdown", function (e) {
+    var sg = e.target.closest(".sgrip");
+    if (sg && canWrite && db && !filtering()) {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      e.preventDefault();
+      var grp = sg.closest(".group"), lanePanel = grp.closest(".lane");
+      sdrag = { lane: sg.dataset.lane, group: grp, panel: lanePanel, pid: e.pointerId, grip: sg };
+      lanePanel.classList.add("sorting"); grp.classList.add("sdragging");
+      try { sg.setPointerCapture(e.pointerId); } catch (err) {}
+      window.addEventListener("pointermove", onSecMove); window.addEventListener("pointerup", onSecUp); window.addEventListener("pointercancel", onSecCancel);
+      return;
+    }
     var grip = e.target.closest(".grip"); if (!grip || !canWrite || !db || filtering()) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
     e.preventDefault();
@@ -803,6 +996,33 @@ details.archive summary { cursor: pointer; color: var(--muted); font-size: 13px;
     window.addEventListener("pointercancel", onCancel);
     place(); requestAnimationFrame(tick);
   });
+
+  function secEnd() {
+    window.removeEventListener("pointermove", onSecMove); window.removeEventListener("pointerup", onSecUp); window.removeEventListener("pointercancel", onSecCancel);
+    try { sdrag.grip.releasePointerCapture(sdrag.pid); } catch (err) {}
+    sdrag.panel.classList.remove("sorting"); sdrag.group.classList.remove("sdragging");
+  }
+  function onSecMove(e) {
+    if (!sdrag || e.pointerId !== sdrag.pid) return;
+    var box = sdrag.group.parentNode, sibs = Array.prototype.filter.call(box.children, function (g) { return g !== sdrag.group && g.classList.contains("group") && g.dataset.sub !== ""; }), before = null;
+    for (var k = 0; k < sibs.length; k++) { var r = sibs[k].getBoundingClientRect(); if (e.clientY < r.top + r.height / 2) { before = sibs[k]; break; } }
+    // the General group of Work stays first
+    var first = box.querySelector('.group[data-sub=""]');
+    if (!before && !sibs.length) return;
+    if (before) box.insertBefore(sdrag.group, before); else box.appendChild(sdrag.group);
+    if (first && box.firstElementChild !== first) box.insertBefore(first, box.firstElementChild);
+    var ez = 70, sc = sdrag.panel.querySelector(".lane-scroll"), sr = sc.getBoundingClientRect();
+    if (e.clientY < sr.top + ez) sc.scrollTop -= 14; else if (e.clientY > sr.bottom - ez) sc.scrollTop += 14;
+  }
+  function secFinish(save) {
+    if (!sdrag) return;
+    var d = sdrag, ids = Array.prototype.map.call(d.group.parentNode.querySelectorAll(".group"), function (g) { return g.dataset.sub; }).filter(function (x) { return x !== ""; });
+    secEnd(); sdrag = null;
+    if (save) saveSectionOrder(d.lane, ids); else render();
+    if (pendingRender) render();
+  }
+  function onSecUp(e) { if (sdrag && e.pointerId === sdrag.pid) secFinish(true); }
+  function onSecCancel() { secFinish(false); }
 
   function onMove(e) {
     if (!drag || e.pointerId !== drag.pid) return;
