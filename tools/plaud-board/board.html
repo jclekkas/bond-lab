@@ -116,6 +116,16 @@ input:focus-visible, select:focus-visible, button:focus-visible, .card input[typ
 .stat .l { color: var(--muted); font-size: 12px; margin-top: 3px; display: flex; align-items: center; gap: 6px; }
 .stat .l i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
 .stat.hot .n { color: var(--bad); }
+button.stat { font: inherit; color: inherit; text-align: left; cursor: pointer; transition: border-color .15s, background .15s, transform .1s; }
+button.stat:hover:not(:disabled) { border-color: var(--line-hi); background: var(--surface-hi); }
+button.stat:active:not(:disabled) { transform: scale(.98); }
+button.stat:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.stat.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
+button.stat:disabled { cursor: default; opacity: .75; }
+.stat.clear .n { color: var(--ok); }
+.lanes.no-inbox { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1.25fr); }
+.lanes.no-inbox .lane.inbox { display: none; }
+.lanes.no-inbox .lane:not(.inbox) { max-height: min(calc(100vh - 214px), 960px); }
 
 /* lanes */
 .lanes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr) minmax(0, 1.25fr); gap: 14px; align-items: stretch; }
@@ -266,7 +276,7 @@ details.archive summary { cursor: pointer; color: var(--muted); font-size: 13px;
 .hint.keys { margin: -4px 0 12px; }
 .btn.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .archbtn { display: inline-flex; align-items: center; gap: 7px; }
-.archbtn b { font-family: var(--font-mono); font-weight: 500; font-size: 11px; color: var(--faint); }
+.archbtn b, #inboxBtn b { font-family: var(--font-mono); font-weight: 500; font-size: 11px; color: var(--faint); }
 .archbtn.bump { animation: bump .6s ease; }
 @keyframes bump { 30% { transform: scale(1.12); border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); } }
 .card.fly { position: fixed; z-index: 65; margin: 0; pointer-events: none; transform-origin: center; transition: transform .55s cubic-bezier(.5, 0, .75, .4), opacity .55s ease; }
@@ -362,6 +372,7 @@ body.selmode { padding-bottom: 80px; }
       <button type="button" class="btn quiet" id="fReset" hidden>Reset filters</button>
     </div>
     <div class="tools-r">
+      <button type="button" class="btn" id="inboxBtn" title="Show the Inbox" hidden>Show Inbox <b id="inboxN">0</b></button>
       <button type="button" class="btn" id="selBtn" aria-pressed="false" title="Select several items to archive or delete (S)">Select</button>
       <button type="button" class="btn archbtn" id="archBtn" title="Open the archive"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg>Archive <b id="archN">0</b></button>
     </div>
@@ -371,7 +382,7 @@ body.selmode { padding-bottom: 80px; }
   <div class="lanes" id="lanesBox">
     <section class="lane inbox" aria-labelledby="h-inbox">
       <div class="lane-head">
-        <div class="lane-title"><span class="tone"></span><h2 id="h-inbox">Inbox</h2><span class="count" id="count-inbox"></span><div class="lane-tools"><button class="btn quiet" data-act="clear-done" data-lane="inbox" hidden>Archive done</button></div></div>
+        <div class="lane-title"><span class="tone"></span><h2 id="h-inbox">Inbox</h2><span class="count" id="count-inbox"></span><div class="lane-tools"><button class="btn quiet" data-act="clear-done" data-lane="inbox" hidden>Archive done</button><button class="btn quiet" id="inboxHide" title="Hide the Inbox until you want it back">Hide</button></div></div>
         <div class="sub">New from Plaud. Drag each item into the right list.</div>
       </div>
       <div class="lane-scroll"><div class="group" data-lane="inbox" data-sub=""><div class="list" id="list-inbox" data-lane="inbox" data-sub=""></div></div></div>
@@ -425,8 +436,11 @@ body.selmode { padding-bottom: 80px; }
   var items = [], meta = null, config = null, db = null, canWrite = true;
   var expanded = {}, drag = null, pendingRender = false, loadedOnce = false, syncing = false, q = "", firstPaint = true, srcFilter = "all", flashId = null, lastList = "work";
   var views = { work: "sections", personal: "sections" };
-  var flt = { status: "all", due: "any", sec: "" }, selMode = false, sel = {}, lastSel = null, sdrag = null, confirmDel = false;
+  var flt = { status: "all", due: "any", sec: "", lane: "", recent: false }, inboxHide = false, selMode = false, sel = {}, lastSel = null, sdrag = null, confirmDel = false;
   try { var sv = JSON.parse(localStorage.getItem("pab.views") || "{}"); if (sv.work === "stack") views.work = "stack"; if (sv.personal === "stack") views.personal = "stack"; } catch (err) {}
+  try { inboxHide = localStorage.getItem("pab.inbox") === "hidden"; } catch (err) {}
+  function saveInbox() { try { localStorage.setItem("pab.inbox", inboxHide ? "hidden" : "shown"); } catch (err) {} }
+  function noFlt() { return { status: "all", due: "any", sec: "", lane: "", recent: false }; }
   function saveViews() { try { localStorage.setItem("pab.views", JSON.stringify(views)); } catch (err) {} }
 
   function $(id) { return document.getElementById(id); }
@@ -493,12 +507,14 @@ body.selmode { padding-bottom: 80px; }
   }
   function rankTopOfSection(lane, sub) { var l = openIn(lane, sub); return l.length ? rankFor(lane, null, null, l[0]).rank : bottomRank(lane); }
   function rankBottomOfSection(lane, sub) { var l = openIn(lane, sub); return l.length ? rankFor(lane, null, l[l.length - 1], null).rank : bottomRank(lane); }
-  function narrowed() { return !!q || srcFilter !== "all" || flt.status !== "all" || flt.due !== "any" || flt.sec !== ""; }
+  function narrowed() { return !!q || srcFilter !== "all" || flt.status !== "all" || flt.due !== "any" || flt.sec !== "" || !!flt.lane || flt.recent; }
   function filtering() { return narrowed() || selMode; }
   function matches(i) {
     if (srcFilter === "manual" && i.origin !== "manual") return false;
     if (srcFilter === "plaud" && i.origin === "manual") return false;
     var st = statusOf(i);
+    if (flt.lane && laneOf(i) !== flt.lane) return false;
+    if (flt.recent && !(st === "done" && i.doneAt && (Date.now() - new Date(i.doneAt).getTime()) < 7 * 86400000)) return false;
     if (flt.status === "open" && st !== "open") return false;
     if (flt.status === "done" && st !== "done") return false;
     if (flt.due !== "any") {
@@ -597,21 +613,24 @@ body.selmode { padding-bottom: 80px; }
     return html;
   }
 
+  var tileDefs = [];
   function renderStats() {
     var open = items.filter(function (i) { return statusOf(i) === "open"; });
     var today = new Date(); today.setHours(0, 0, 0, 0);
     var overdue = open.filter(function (i) { var d = i.due && new Date(i.due + "T00:00:00"); return d && !isNaN(d) && d < today; }).length;
     var week = items.filter(function (i) { return statusOf(i) === "done" && i.doneAt && (Date.now() - new Date(i.doneAt).getTime()) < 7 * 86400000; }).length;
     var by = function (l) { return open.filter(function (i) { return laneOf(i) === l; }).length; };
-    var tiles = [
-      { n: by("inbox"), l: "To sort", c: "var(--t-inbox)" },
-      { n: by("work"), l: "Work open", c: "var(--t-work)" },
-      { n: by("personal"), l: "Personal open", c: "var(--t-personal)" },
-      { n: overdue, l: "Overdue", c: "var(--bad)", hot: overdue > 0 },
-      { n: week, l: "Done this week", c: "var(--ok)" }
+    var inb = by("inbox");
+    tileDefs = [
+      { n: inb, l: inb ? "To sort" : "Inbox clear", c: "var(--t-inbox)", f: { lane: "inbox", status: "open" }, off: !inb, clear: !inb },
+      { n: by("work"), l: "Work open", c: "var(--t-work)", f: { lane: "work", status: "open" } },
+      { n: by("personal"), l: "Personal open", c: "var(--t-personal)", f: { lane: "personal", status: "open" } },
+      { n: overdue, l: "Overdue", c: "var(--bad)", hot: overdue > 0, f: { due: "overdue" }, off: !overdue },
+      { n: week, l: "Done this week", c: "var(--ok)", f: { status: "done", recent: true }, off: !week }
     ];
-    $("stats").innerHTML = tiles.map(function (t) {
-      return '<div class="stat' + (t.hot ? " hot" : "") + '"><div class="n">' + t.n + '</div><div class="l"><i style="background:' + t.c + '"></i>' + t.l + "</div></div>";
+    $("stats").innerHTML = tileDefs.map(function (t, k) {
+      var on = JSON.stringify(Object.assign(noFlt(), t.f)) === JSON.stringify(flt);
+      return '<button type="button" class="stat' + (t.hot ? " hot" : "") + (t.clear ? " clear" : "") + (on ? " on" : "") + '" data-tile="' + k + '" aria-pressed="' + (on ? "true" : "false") + '"' + (t.off && !on ? " disabled" : "") + ' title="' + (on ? "Click to show everything again" : "Click to show only these") + '"><div class="n">' + t.n + '</div><div class="l"><i style="background:' + t.c + '"></i>' + t.l + "</div></button>";
     }).join("");
   }
 
@@ -674,7 +693,7 @@ body.selmode { padding-bottom: 80px; }
     if (flt.sec && sec.querySelector('option[value="' + flt.sec + '"]') == null) flt.sec = "";
     sec.value = flt.sec; $("fStatus").value = flt.status; $("fDue").value = flt.due;
     $("fStatus").classList.toggle("on", flt.status !== "all"); $("fDue").classList.toggle("on", flt.due !== "any"); sec.classList.toggle("on", !!flt.sec);
-    $("fReset").hidden = !(flt.status !== "all" || flt.due !== "any" || flt.sec || srcFilter !== "all" || q);
+    $("fReset").hidden = !(flt.status !== "all" || flt.due !== "any" || flt.sec || flt.lane || flt.recent || srcFilter !== "all" || q);
     var sb = $("selBtn"); sb.classList.toggle("on", selMode); sb.setAttribute("aria-pressed", selMode ? "true" : "false"); sb.textContent = selMode ? "Cancel selecting" : "Select";
     sb.hidden = !canWrite;
     document.body.classList.toggle("selmode", selMode);
@@ -745,7 +764,11 @@ body.selmode { padding-bottom: 80px; }
     var s = subs();
     renderFilters();
 
-    $("list-inbox").innerHTML = listHtml("inbox", "");
+    var liveInbox = items.filter(function (i) { return statusOf(i) !== "archived" && laneOf(i) === "inbox"; }).length;
+    var showInbox = liveInbox > 0 && (!inboxHide || flt.lane === "inbox");
+    $("lanesBox").classList.toggle("no-inbox", !showInbox);
+    $("inboxBtn").hidden = !(liveInbox > 0 && !showInbox); $("inboxN").textContent = liveInbox;
+    $("list-inbox").innerHTML = showInbox ? listHtml("inbox", "") : "";
     $("subs-work").innerHTML = laneBody("work");
     $("subs").innerHTML = laneBody("personal");
     var ws = workSubs(), sw = $("add-sub-work"), curw = sw.value;
@@ -913,7 +936,18 @@ body.selmode { padding-bottom: 80px; }
   document.addEventListener("click", function (e) {
     var tc = e.target.closest(".lane .card");
     if (selMode && tc && !e.target.closest("select")) { toggleSel(tc.dataset.id, e.shiftKey); return; }
-    if (e.target.closest("#fReset")) { flt = { status: "all", due: "any", sec: "" }; srcFilter = "all"; q = ""; $("search").value = ""; render(); return; }
+    var tb = e.target.closest(".stat[data-tile]");
+    if (tb) {
+      var td = tileDefs[+tb.dataset.tile]; if (!td) return;
+      var already = JSON.stringify(Object.assign(noFlt(), td.f)) === JSON.stringify(flt);
+      flt = already ? noFlt() : Object.assign(noFlt(), td.f);
+      srcFilter = "all"; q = ""; $("search").value = "";
+      if (!already && td.f.lane === "inbox") { inboxHide = false; saveInbox(); }
+      render(); return;
+    }
+    if (e.target.closest("#inboxHide")) { inboxHide = true; saveInbox(); render(); return; }
+    if (e.target.closest("#inboxBtn")) { inboxHide = false; saveInbox(); render(); return; }
+    if (e.target.closest("#fReset")) { flt = noFlt(); srcFilter = "all"; q = ""; $("search").value = ""; render(); return; }
     if (e.target.closest("#selBtn")) { setSelMode(!selMode); return; }
     if (e.target.closest("#archBtn")) { var ab = $("archiveBox"); ab.open = true; ab.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
     var vb = e.target.closest(".view button");
@@ -1084,7 +1118,7 @@ body.selmode { padding-bottom: 80px; }
     // 1. the lane panel under (or nearest to) the pointer, so any empty space in a column is a drop zone
     var lanes = document.querySelectorAll(".lane"), bestLane = null, bd = Infinity;
     lanes.forEach(function (l) {
-      var r = l.getBoundingClientRect();
+      var r = l.getBoundingClientRect(); if (!r.width) return;
       var dx = drag.x < r.left ? r.left - drag.x : drag.x > r.right ? drag.x - r.right : 0;
       var dy = drag.y < r.top ? r.top - drag.y : drag.y > r.bottom ? drag.y - r.bottom : 0;
       var d = Math.hypot(dx, dy); if (d < bd) { bd = d; bestLane = l; }

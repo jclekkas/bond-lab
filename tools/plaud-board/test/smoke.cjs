@@ -414,6 +414,38 @@ const fake = `
     check("Reset filters restores every card", (await page.locator(".lane .card").count()) === all && (await page.locator("#fReset").isHidden()), (await page.locator(".lane .card").count()) + " vs " + all);
   }
 
+  // ---- stat tiles act as filters ----
+  {
+    const all = await page.locator(".lane .card").count();
+    await page.click('.stat:has-text("Overdue")');
+    const od = await page.locator(".lane .card").count();
+    check("clicking the Overdue tile shows only overdue items", od >= 1 && od < all && (await page.locator(".lane .card .chip.due-over").count()) === od && (await page.locator('.stat:has-text("Overdue")').getAttribute("aria-pressed")) === "true", od + " of " + all);
+    await page.click('.stat:has-text("Overdue")');
+    check("clicking it again shows everything", (await page.locator(".lane .card").count()) === all);
+    await page.click('.stat:has-text("Work open")');
+    check("the Work tile shows only open Work items", (await page.locator(".lane .card").count()) >= 1 && await page.locator(".lane .card").evaluateAll((els) => els.every((e) => !!e.closest(".lane.work") && !e.classList.contains("is-done"))));
+    await page.click("#fReset");
+    check("Reset filters clears a tile filter", (await page.locator(".lane .card").count()) === all && (await page.locator(".stat.on").count()) === 0);
+  }
+
+  // ---- the Inbox can be hidden, and disappears when empty ----
+  {
+    check("the Inbox is showing while it has items", await page.locator(".lane.inbox").isVisible() && await page.locator("#inboxBtn").isHidden());
+    await page.click("#inboxHide");
+    check("Hide removes the Inbox column and offers a way back", await page.locator(".lane.inbox").isHidden() && await page.locator("#inboxBtn").isVisible() && /Show Inbox/.test(await page.locator("#inboxBtn").innerText()) && (await page.locator(".lanes.no-inbox").count()) === 1);
+    const wb = await page.locator(".lane.work").boundingBox();
+    check("Work and Personal take the freed space", wb.width > 400, wb.width);
+    await page.click("#inboxBtn");
+    check("Show Inbox brings it back", await page.locator(".lane.inbox").isVisible() && await page.locator("#inboxBtn").isHidden());
+    const inboxIds = await page.locator("#list-inbox .card").evaluateAll((els) => els.map((e) => e.dataset.id));
+    await page.evaluate((ids) => window.claude.use("db").then((db) => Promise.all(ids.map((id) => db.doc("items/" + id).update({ archived: true, archivedAt: new Date().toISOString() })))), inboxIds);
+    await page.waitForTimeout(300);
+    check("an empty Inbox takes no space and shows no button", await page.locator(".lane.inbox").isHidden() && await page.locator("#inboxBtn").isHidden() && /Inbox clear/.test(await page.locator("#stats").innerText()));
+    await page.evaluate((ids) => window.claude.use("db").then((db) => Promise.all(ids.map((id) => db.doc("items/" + id).update({ archived: false, archivedAt: null })))), inboxIds);
+    await page.waitForTimeout(300);
+    check("the Inbox reappears by itself when an item lands in it", await page.locator(".lane.inbox").isVisible() && (await page.locator("#list-inbox .card").count()) === inboxIds.length);
+  }
+
   // ---- section order ----
   {
     const order = () => page.locator("#subs .group").evaluateAll((els) => els.map((e) => e.dataset.sub));
