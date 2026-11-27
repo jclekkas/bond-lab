@@ -278,6 +278,9 @@ details.archive summary { cursor: pointer; color: var(--muted); font-size: 13px;
 .card.selmode.sel .selbox::after { content: ""; position: absolute; left: 5px; top: 1.5px; width: 4px; height: 9px; border: solid var(--accent-ink); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .card.selmode .more, .card.selmode .acts { display: none; }
 .bulk { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 66; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; background: var(--panel); border: 1px solid var(--line-hi); border-radius: 14px; padding: 9px 12px; box-shadow: var(--shadow); max-width: calc(100% - 24px); animation: rise .2s ease both; }
+.bulk .bmain, .bulk .bconf { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.btn.danger.solid { background: var(--bad); border-color: var(--bad); color: #fff; }
+.btn.danger.solid:hover:not(:disabled) { background: var(--bad); color: #fff; filter: brightness(1.1); }
 .bulk .bn { font-size: 13px; color: var(--muted); padding: 0 6px; }
 .bulk .bn b { color: var(--fg); font-family: var(--font-mono); }
 .bulk .btn:disabled { opacity: .4; }
@@ -402,11 +405,18 @@ body.selmode { padding-bottom: 80px; }
 </div>
 
 <div class="bulk" id="bulkBar" role="region" aria-label="Selected items" hidden>
-  <span class="bn"><b id="bulkN">0</b> selected</span>
-  <button type="button" class="btn" data-act="bulk-all">Select all shown</button>
-  <button type="button" class="btn" data-act="bulk-archive" id="bulkArch">Archive</button>
-  <button type="button" class="btn danger" data-act="bulk-delete" id="bulkDel">Delete</button>
-  <button type="button" class="btn quiet" data-act="bulk-exit">Done selecting</button>
+  <div class="bmain">
+    <span class="bn"><b id="bulkN">0</b> selected</span>
+    <button type="button" class="btn" data-act="bulk-all">Select all shown</button>
+    <button type="button" class="btn" data-act="bulk-archive" id="bulkArch">Archive</button>
+    <button type="button" class="btn danger" data-act="bulk-delete" id="bulkDel">Delete</button>
+    <button type="button" class="btn quiet" data-act="bulk-exit">Done selecting</button>
+  </div>
+  <div class="bconf" id="bulkConfirm" hidden>
+    <span class="bn" id="bulkConfirmMsg">Delete these items?</span>
+    <button type="button" class="btn quiet" data-act="bulk-delete-no" id="bulkKeep">Keep them</button>
+    <button type="button" class="btn danger solid" data-act="bulk-delete-yes" id="bulkYes">Yes, delete</button>
+  </div>
 </div>
 
 <script>
@@ -415,7 +425,7 @@ body.selmode { padding-bottom: 80px; }
   var items = [], meta = null, config = null, db = null, canWrite = true;
   var expanded = {}, drag = null, pendingRender = false, loadedOnce = false, syncing = false, q = "", firstPaint = true, srcFilter = "all", flashId = null, lastList = "work";
   var views = { work: "sections", personal: "sections" };
-  var flt = { status: "all", due: "any", sec: "" }, selMode = false, sel = {}, lastSel = null, sdrag = null;
+  var flt = { status: "all", due: "any", sec: "" }, selMode = false, sel = {}, lastSel = null, sdrag = null, confirmDel = false;
   try { var sv = JSON.parse(localStorage.getItem("pab.views") || "{}"); if (sv.work === "stack") views.work = "stack"; if (sv.personal === "stack") views.personal = "stack"; } catch (err) {}
   function saveViews() { try { localStorage.setItem("pab.views", JSON.stringify(views)); } catch (err) {} }
 
@@ -674,10 +684,15 @@ body.selmode { padding-bottom: 80px; }
     var bar = $("bulkBar"); bar.hidden = !(selMode && canWrite);
     Object.keys(sel).forEach(function (id) { if (!byId(id)) delete sel[id]; });
     var n = selIds().length; $("bulkN").textContent = n;
+    if (!n) confirmDel = false;
+    document.querySelector("#bulkBar .bmain").hidden = confirmDel; $("bulkConfirm").hidden = !confirmDel;
+    $("bulkConfirmMsg").textContent = "Delete " + n + " item" + (n === 1 ? "" : "s") + "? Only a short Undo follows.";
+    $("bulkYes").textContent = "Yes, delete " + n;
     $("bulkArch").disabled = !n; $("bulkDel").disabled = !n;
     $("bulkArch").textContent = n ? "Archive " + n : "Archive"; $("bulkDel").textContent = n ? "Delete " + n : "Delete";
   }
   function setSel(id, on) {
+    confirmDel = false;
     if (on) sel[id] = true; else delete sel[id];
     var c = document.querySelector('.card[data-id="' + id + '"]');
     if (c) { c.classList.toggle("sel", !!on); c.setAttribute("aria-checked", on ? "true" : "false"); }
@@ -691,7 +706,7 @@ body.selmode { padding-bottom: 80px; }
     }
     setSel(id, !sel[id]); lastSel = id; renderBulk();
   }
-  function setSelMode(on) { selMode = on; if (!on) { sel = {}; lastSel = null; } closeComposer(); render(); }
+  function setSelMode(on) { selMode = on; confirmDel = false; if (!on) { sel = {}; lastSel = null; } closeComposer(); render(); }
   function cardEl(id) { return document.querySelector('.lane .card[data-id="' + id + '"]'); }
   // archived cards fly into the Archive button so they visibly go somewhere
   function flyToArchive(cards) {
@@ -812,6 +827,7 @@ body.selmode { padding-bottom: 80px; }
     var tag = (e.target.tagName || "").toLowerCase();
     var typing = tag === "input" || tag === "select" || tag === "textarea";
     if (e.key === "Escape" && !$("composer").hidden) { closeComposer(); }
+    else if (e.key === "Escape" && confirmDel) { confirmDel = false; renderBulk(); }
     else if (e.key === "Escape" && selMode && !typing) { setSelMode(false); }
     else if ((e.key === " " || e.key === "Enter") && selMode && e.target.classList && e.target.classList.contains("card")) { e.preventDefault(); toggleSel(e.target.dataset.id, e.shiftKey); }
     else if ((e.key === "s" || e.key === "S") && !typing && canWrite && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); setSelMode(!selMode); }
@@ -915,7 +931,10 @@ body.selmode { padding-bottom: 80px; }
       var allOn = gc.length && Array.prototype.every.call(gc, function (c) { return sel[c.dataset.id]; });
       gc.forEach(function (c) { setSel(c.dataset.id, !allOn); }); renderBulk(); return;
     }
-    if (act === "bulk-archive" || act === "bulk-delete") {
+    if (act === "bulk-delete") { if (selIds().length) { confirmDel = true; renderBulk(); $("bulkKeep").focus(); } return; }
+    if (act === "bulk-delete-no") { confirmDel = false; renderBulk(); return; }
+    if (act === "bulk-archive" || act === "bulk-delete-yes") {
+      confirmDel = false;
       var picked = selIds().map(byId).filter(Boolean); if (!picked.length) return;
       var cs = picked.map(function (x) { return cardEl(x.id); }), n = picked.length, noun = n + " item" + (n === 1 ? "" : "s");
       sel = {}; lastSel = null; renderBulk();

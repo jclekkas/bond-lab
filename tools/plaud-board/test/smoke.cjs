@@ -482,6 +482,14 @@ const fake = `
     // delete one
     await page.locator('.card[data-id="' + ids[0] + '"]').click();
     await page.click("#bulkDel");
+    check("Delete asks to confirm and deletes nothing yet", await page.locator("#bulkConfirm").isVisible() && await page.locator(".bmain").isHidden() && !!(await store()).items[ids[0]] && /Delete 1 item\?/.test(await page.locator("#bulkConfirmMsg").innerText()));
+    await page.click("#bulkKeep");
+    check("Keep them cancels and keeps the selection", await page.locator(".bmain").isVisible() && (await page.locator("#bulkN").innerText()) === "1" && !!(await store()).items[ids[0]]);
+    await page.click("#bulkDel");
+    await page.keyboard.press("Escape");
+    check("Escape cancels the confirm step but stays in select mode", await page.locator(".bmain").isVisible() && await page.locator("#bulkBar").isVisible());
+    await page.click("#bulkDel");
+    await page.click("#bulkYes");
     await page.waitForTimeout(700);
     check("bulk delete removes the item", !(await store()).items[ids[0]]);
     await page.click(".toast button");
